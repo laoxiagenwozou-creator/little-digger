@@ -29,7 +29,7 @@ function stickerBook(wonders=state.active>=WONDERS_START){
   if(state.stickers.includes(id))openEgg(id,'book');else $('bookHint').textContent='去第 '+(id+1)+' 关「'+LEVELS[id].home+'」找找看。'
  };
 }
-function openEgg(id,origin='field'){
+function playEgg(id,origin){
  const item=FRIENDS[id-FRIENDS_START],game=item.game,[tint,ink]=FRIEND_COLORS[item.who];
  let hits=0,mailInHand=false,choices=[],used=[];
  modalBody(item.egg,`<div class="egg-game" style="--tint:${tint};--ink:${ink}"><div class="egg-guide"><div class="friend-portrait">${pupFigure(item.who)}</div><div><small>${item.theme===PUPS[item.who].name?item.theme:item.theme+' · '+PUPS[item.who].name}</small><strong>${item.ask}</strong></div><button class="encore" id="eggListen" aria-label="再听一次">${icon('voice')}</button></div><div id="eggBoard" style="background-image:linear-gradient(#fffbec30,#fff8df27),url('${ART['map'+id]}')"></div><div class="egg-progress" id="eggSteps" aria-live="polite"></div></div>`);

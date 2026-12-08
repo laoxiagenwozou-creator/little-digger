@@ -1,6 +1,7 @@
 class WorkField {
  constructor(canvas) {
-  this.canvas=canvas;this.c=canvas.getContext('2d');this.images={};this.effect=null;this.movement=null;this.tracks=[];this.raf=0;
+  this.canvas=canvas;this.c=canvas.getContext('2d');this.images={};this.effect=null;this.movement=null;this.tracks=[];this.raf=0;this.highlight=null;this.pulseTimer=0;
+  this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   for(const [id,src] of Object.entries(ART)){if(id.startsWith('map'))continue;const img=new Image();this.images[id]=img;img.onload=()=>{this.makeDrivers();this.wake()};img.src=src}
   this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);
  }
@@ -33,12 +34,18 @@ class WorkField {
  logicDir(d){return this.portrait?(d+3)%4:d}
  set(id,l,r,g){if(this.id!==id||this.round!==r.round){this.tracks=[];this.effect=null;this.movement=null}
  this.id=id;this.round=r.round;this.l=l;this.r=r;this.g=g;this.wake()}
+ highlightMaterial(material){
+  if(this.highlight===material)return;
+  this.highlight=material;this.wake();
+ }
  step(from,to){this.tracks.push({p:[...from],d:this.r.dir});if(this.tracks.length>9)this.tracks.shift();this.movement={from,to:[...to],at:performance.now()};this.wake()}
  work(event){this.effect={...event,at:performance.now()};this.wake()}
- wake(){if(!this.raf)this.raf=requestAnimationFrame(t=>this.frame(t))}
+ wake(){clearTimeout(this.pulseTimer);this.pulseTimer=0;if(!this.raf)this.raf=requestAnimationFrame(t=>this.frame(t))}
  frame(t){this.raf=0;if(document.hidden||!this.l||!this.w)return;
  this.draw(t);
- if((this.effect||this.movement)&&!document.querySelector('dialog[open]'))this.wake()}
+ if(document.querySelector('dialog[open]'))return;
+ if(this.effect||this.movement)this.wake();
+ else if(this.highlight!==null&&!this.reducedMotion.matches)this.pulseTimer=setTimeout(()=>this.wake(),60)}
  ellipse(x,y,rx,ry,fill,stroke,width=1,dash=[]){if(rx<=0||ry<=0)return;const c=this.c;c.save();c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.setLineDash(dash);c.stroke()}c.restore()}
  poly(points,fill,stroke,width=2){const c=this.c;c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.lineLinejoin='round';c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}}
  line(points,color,width=2,dash=[]){const c=this.c;c.save();c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';c.setLineDash(dash);c.stroke();c.restore()}
@@ -93,6 +100,11 @@ class WorkField {
  pile(i,time){
   const src=this.l.piles[i],p=this.P(...src),s=this.unit,n=this.r.left[i],type=src[2];
   if(!n){this.ellipse(p.x,p.y+3,s*.32,s*.12,'#95715165','#b191684d',2);this.ellipse(p.x-s*.04,p.y+2,s*.22,s*.06,'#795a3c45');return}
+  if(type===this.highlight){
+   const pulse=this.reducedMotion.matches ? .5 : (1+Math.sin(time/540))/2;
+   this.ellipse(p.x,p.y+s*.045,s*(.48+.05*pulse),s*(.21+.025*pulse),'#ffd35a28',
+    'rgba(248,189,62,'+(.48+.3*pulse)+')',Math.max(2,s*.047));
+  }
   const match=this.g?.target.kind==='pile'&&this.g.target.i===i;
   this.ellipse(p.x,p.y+s*.055,s*.46,s*.155,'#6e523c40',match?'#fff3c1':null,2.5,match?[6,5]:[]);
   const scale=.66+.34*n/src[3];this.image('soil'+type,p.x,p.y+s*.10,s*1.05*scale,s*.66*scale);

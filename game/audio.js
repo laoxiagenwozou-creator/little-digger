@@ -68,7 +68,7 @@ class GameAudio {
    this.speech={synth,utterance:u,timer:setTimeout(()=>{if(token===this.voiceToken)this.stopSpeech()},8000)};
    this.duck(true);
    synth.speak(u);
-   this.lastAuto=performance.now();
+   if(!force)this.lastAuto=performance.now();
    return true;
   }catch{this.stopSpeech();return false}
  }

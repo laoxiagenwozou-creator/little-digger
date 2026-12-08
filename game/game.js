@@ -23,7 +23,7 @@ const state=restore(),field=new WorkField($('world')),mixer=new GameAudio(state.
 let level,run,path,selected=null,busyUntil=0,toastTimer=0,winTimer=0,hold=null,holdTimer=0,digTimer=0,digPointer=null;
 let known=BADGES.map(b=>b[3](state)>=b[4]),lastScene=-1;
 const modal=$('dlg');
-const edu=mountEdu({audio:mixer,getLevel:()=>[state.active,level],openDialog:modalBody,closeDialog:()=>modal.close(),notify:toast});
+const edu=mountEdu({audio:mixer,getLevel:()=>[state.active,level,run.left,run.bag.length],highlight:m=>field.highlightMaterial(m),openDialog:modalBody,closeDialog:()=>modal.close(),notify:toast});
 function tone(freq,duration=.13,delay=0){
  if(!state.sound||!mixer.ctx)return;try{const context=mixer.ctx;
  const osc=context.createOscillator(),g=context.createGain(),t=context.currentTime+delay;osc.type='triangle';osc.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.055,t+.014);g.gain.exponentialRampToValueAtTime(.001,t+duration);osc.connect(g);g.connect(context.destination);osc.start(t);osc.stop(t+duration+.02)}catch{}
@@ -150,7 +150,7 @@ function selectLevel(id,replay=false){
  if(!allowed(id))return;
  cancelThanks();
  if(replay&&state.runs[id].built===total(LEVELS[id]))state.runs[id]=newRun(id,state.runs[id].round+1);
- selected=null;busyUntil=0;state.active=id;modal.close();update();save();edu.onLevelEnter(id,level);if(finished())showWin();else {toast(level.env+' · '+level.home);voice('new',true)}
+ selected=null;busyUntil=0;state.active=id;modal.close();update();save();edu.onLevelEnter(id,level,run.left,run.bag.length);if(finished())showWin();else {toast(level.env+' · '+level.home);voice('new',true)}
 }
 function showMaps(chapter=state.active>=WONDERS_START?'wonders':state.active>=FRIENDS_START?'park':state.active>=TOWN_START?'town':'nature',group){
  const park=chapter==='park',town=chapter==='town',wonders=chapter==='wonders';
@@ -169,14 +169,19 @@ function showMaps(chapter=state.active>=WONDERS_START?'wonders':state.active>=FR
 }
 function showBadges(){const list=BADGES.map(([title,ico,desc,val,goal])=>{const n=Math.min(val(state),goal);return '<div class="award '+(n===goal?'got':'')+'"><span class="coin">'+icon(ico)+'</span><b>'+title+'</b><small>'+desc+'</small><small>'+n+' / '+goal+'</small></div>'}).join('');
  modalBody('我的徽章 · '+known.filter(Boolean).length+' / '+BADGES.length,'<div class="chapters"><button aria-pressed="true">我的徽章</button><button id="stickerTab">彩蛋贴纸册 · '+state.stickers.length+'/'+FRIENDS.length+'</button></div><div class="awards">'+list+'</div>');$('stickerTab').onclick=()=>stickerBook()}
+function openEgg(id,origin='field'){
+ const play=()=>playEgg(id,origin);
+ if(!edu.challenge('egg',id,state.runs[id].round,LEVELS[id],play))play();
+}
 function showWin(){
  const i=state.active,hasNext=i+1<LEVELS.length,next=hasNext?'下一站 · '+LEVELS[i+1].home:'回到奇境工程';
  if(i>=TOWN_START)townWin(i,next);
  else modalBody('工地完工！','<div class="win"><img src="'+ART['home'+i]+'" alt="'+level.home+'"><h3>'+level.home+'盖好啦！</h3><p>你和栗栗运来了 '+total(level)+' 铲材料。</p><div class="buttons"><button class="secondary" id="replay">再盖一座</button><button class="primary" id="next">'+next+'</button></div></div>');
  if(i>=FRIENDS_START&&!state.stickers.includes(i)){const el=document.createElement('button');el.className='missed-egg';el.textContent='找找本关的彩蛋 '+FRIENDS[i-FRIENDS_START].prop;el.onclick=()=>openEgg(i,'win');$('dc').append(el)}
+ edu.winButton($('dc'),i,run.round,level,showWin);
  $('replay').onclick=()=>selectLevel(i,true);$('next').onclick=()=>hasNext?selectLevel(i+1):showMaps('wonders');
 }
 $('eggSpot').onclick=()=>openEgg(state.active);$('maps').onclick=()=>showMaps();$('medals').onclick=showBadges;$('close').onclick=()=>modal.close();
 modal.addEventListener('close',()=>{if(!modal.open){cancelThanks();if($('eggBoard'))mixer.silenceVoice()}field.wake();update()});
 new ResizeObserver(()=>{field.resize();update()}).observe($('field'));
-update();field.resize();save();edu.onLevelEnter(state.active,level);
+update();field.resize();save();edu.onLevelEnter(state.active,level,run.left,run.bag.length);

@@ -47,7 +47,8 @@ const EDU_LEVELS = [
   ['moon plain', 'moon base', 'Dusty moon rocks!', 'Wake the rover!']
 ].map(([env, home, envPhrase, homePhrase]) => ({env, home, envPhrase, homePhrase}));
 
-const EDU_NUMBERS = ['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
+const EDU_NUMBERS = ['zero','one','two','three','four','five','six','seven','eight','nine','ten',
+  'eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty'];
 const EDU_PROMPTS = {
   build: home => `Let's build the ${home}!`,
   full: 'Full! Go build!',

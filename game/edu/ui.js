@@ -1,4 +1,4 @@
-function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
+function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight}) {
   const profile = createEduProfile();
   const strip = document.getElementById('eduStrip');
   const entry = document.getElementById('eduEntry');
@@ -18,6 +18,17 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
     for (let i=value;i<slots;i++) group.append(node('i','edu-empty'));
     return group;
   }
+  let orderButton=null;
+  function showOrder(cue,replay) {
+    orderButton?.remove();orderButton=null;
+    if (!cue) return;
+    orderButton=node('button','edu-order');
+    orderButton.style.setProperty('--soil',cue.color);
+    orderButton.setAttribute('aria-label','重听订单 · '+cue.speech);
+    orderButton.append(node('i','edu-swatch'),node('b','',cue.label));
+    if (cue.mixed) orderButton.append(dots(cue.done,cue.needed),node('small','',cue.done+' / '+cue.needed));
+    orderButton.onclick=replay;strip.prepend(orderButton);
+  }
   function show(cue, replay, playPlace) {
     const button = node('button','edu-pill');
     button.type='button';button.onclick=replay;
@@ -36,18 +47,20 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
     }
     button.append(node('small','',cue.detail));
     strip.replaceChildren(button);
+    if (orderButton) strip.prepend(orderButton);
     if (cue.place) {
       const place=node('button','edu-place',cue.place.label);
       place.onclick=playPlace;place.setAttribute('aria-label','听场景 · '+cue.place.label);strip.append(place);
     }
     strip.hidden=false;
   }
-  const engine=createEduEngine(profile,audio,{show,clear(){strip.hidden=true;strip.replaceChildren()}});
+  const dialog=document.getElementById('dlg');
+  const engine=createEduEngine(profile,audio,{show,order:showOrder,highlight,inDialog:()=>dialog.open,
+    clear(){orderButton=null;strip.hidden=true;strip.replaceChildren()}
+  });
   function apply() {
-    engine.reset();
     closeDialog();
-    const [id,level]=getLevel();
-    engine.onLevelEnter(id,level);
+    engine.onLevelEnter(...getLevel());
   }
   function panel() {
     openDialog('家长学习设置',`<div class="edu-panel">
@@ -60,7 +73,7 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
       <button class="primary" id="eduApply">保存并回到工地</button></div>`);
     const root=document.querySelector('.edu-panel');
     const date=profile.today();
-    root.querySelector('#eduReport').textContent='数数与合并 '+date.mathEvents+' 次 · 首次听到 '+date.newWords.length+' 个词';
+    root.querySelector('#eduReport').textContent='数数与合并 '+date.mathEvents+' 次 · 首次听到 '+date.newWords.length+' 个词 · 答对 '+date.quizzesSolved+' 题 · 完成 '+date.ordersDone+' 单';
     root.querySelector('#eduWords').textContent=date.newWords.join(' · ');
     for (const mode of EDU_MODES) {
       const label=node('label','edu-option'),radio=node('input');
@@ -78,9 +91,96 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
     root.querySelector('#eduImport').onclick=()=>{
       const imported=profile.importData(box.value);
       if(!imported.ok){result.textContent=imported.error;return}
-      apply();notify(imported.saved?'学习档案已导入。':'已载入本次游戏，设备存储不可用。');
+      apply();notify('学习档案已导入。');
     };
   }
+  // A completed egg and a completed finish challenge are independent for each playthrough.
+  function challenge(kind,id,round,level,proceed) {
+    if (profile.mode==='off' || profile.quizSolved(kind,id,round)) return false;
+    const quiz=createEduQuiz(profile.mode,id,level,()=>{
+      profile.completeQuiz(kind,id,round);
+    });
+    if (!quiz) return false;
+    openDialog('工地小挑战',`<section class="edu-quiz">
+      <button class="edu-listen" aria-label="重听题目">🔊</button>
+      <div class="edu-question"></div><div class="edu-answers"></div>
+      <button class="edu-skip"></button></section>`);
+    const root=dialog.querySelector('.edu-quiz'),q=quiz.question;
+    const listen=root.querySelector('.edu-listen'),skip=root.querySelector('.edu-skip');
+    const prompt=root.querySelector('.edu-question'),options=root.querySelector('.edu-answers');
+    let leaving=false;
+    function live(){return !leaving && dialog.open && root.isConnected}
+    function leave(stars=false) {
+      if (!live()) return;
+      leaving=true;audio.stopSpeech();proceed();
+      if (stars) {
+        const burst=node('span','edu-stars','★  ✦  ★');burst.setAttribute('aria-hidden','true');
+        dialog.append(burst);setTimeout(()=>burst.remove(),1000);
+      }
+    }
+    function pieces(item) {
+      const group=node('span','edu-pictures');
+      for(let i=0;i<item.count;i++){
+        const piece=node('span',i>=item.count-(item.removed || 0)?'edu-removed':'');
+        const image=node('img');image.src=ART[item.image];image.alt='';
+        piece.append(image);group.append(piece);
+      }
+      return group;
+    }
+    skip.textContent=kind==='egg'?'跳过直接看彩蛋':'回到完工庆祝';skip.onclick=()=>leave();
+    let listenToken=0;
+    const listenAgain=()=>{
+      const token=++listenToken;let heard=false;
+      const started=audio.speakText({text:q.speech,lang:q.lang,force:true,
+        onStart:()=>{heard=true;if(q.word)profile.record([],q.word)}});
+      // A matching picture also makes listening questions playable with sound off.
+      if (!q.pictures.length) {
+        const reveal=()=>{if(live() && token===listenToken && !heard)prompt.replaceChildren(pieces(quiz.reference))};
+        if (started) setTimeout(reveal,1500);else reveal();
+      }
+    };
+    listen.onclick=listenAgain;
+    for (const [i,item] of q.pictures.entries()) {
+      if(i)prompt.append(node('b','edu-plus','+'));
+      prompt.append(pieces(item));
+    }
+    if (!q.pictures.length) prompt.append(node('span','edu-listen-hint','听一听，点图片'));
+    for (const [i,choice] of q.choices.entries()) {
+      const button=node('button','edu-answer');button.setAttribute('aria-label',choice.label);
+      if(choice.number!==undefined){
+        const group=node('span','edu-answer-dots');
+        for(let j=0;j<choice.number;j++)group.append(node('i'));
+        button.append(node('strong','',choice.number),group);
+      } else button.append(pieces(choice));
+      button.onclick=()=>{
+        if (!live()) return;
+        const result=quiz.answer(i);
+        if(result==='locked')return;
+        if(result==='retry'){
+          if(button.classList.contains('edu-retry'))return;
+          button.classList.add('edu-retry');setTimeout(()=>button.classList.remove('edu-retry'),400);
+          audio.speakText({text:'Try again!',force:true});return;
+        }
+        for(const b of options.children)b.disabled=true;
+        listen.disabled=true;skip.disabled=true;
+        button.classList.add('edu-correct');button.append(node('span','edu-answer-star','★'));
+        audio.speakText({text:q.lang==='en-US'?'Great job!':'真棒！',lang:q.lang,force:true});
+        setTimeout(()=>leave(true),950);
+      };
+      options.append(button);
+    }
+    listenAgain();
+    return true;
+  }
+  function winButton(parent,id,round,level,back) {
+    if(profile.mode==='off')return;
+    const done=profile.quizSolved('win',id,round);
+    const button=node('button','edu-win-quiz',done?'★ 小河狸问答完成':'🦫 小河狸问答');
+    button.disabled=done;button.onclick=()=>challenge('win',id,round,level,back);parent.append(button);
+  }
+  dialog.addEventListener('close',()=>{
+    if (!dialog.open && dialog.querySelector('.edu-quiz')) audio.stopSpeech();
+  });
   let press=null, timer=0;
   function cancel() {
     clearTimeout(timer);press=null;entry.classList.remove('edu-holding');
@@ -104,7 +204,7 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cancel();
   };
   entry.onpointerup=e=>release(e.pointerId);
-  entry.onpointercancel=entry.onlostpointercapture=entry.onblur=cancel;
+  entry.onpointerleave=entry.onpointercancel=entry.onlostpointercapture=entry.onblur=cancel;
   entry.oncontextmenu=e=>e.preventDefault();
   entry.onkeydown=e=>{
     if(e.key!=='Enter'&&e.key!==' ')return;
@@ -113,5 +213,5 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify}) {
   entry.onkeyup=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();release('key')}};
   window.addEventListener('blur',cancel);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
-  return engine;
+  return Object.assign(engine,{challenge,winButton});
 }

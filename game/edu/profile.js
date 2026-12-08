@@ -4,8 +4,10 @@ const EDU_MAX_JSON = 1024 * 1024;
 
 function createEduProfile(storage = () => window.localStorage, clock = () => new Date()) {
   const limit = 1e9, daysKept = 90;
-  const counters = ['dugCount','unloadedCount','mathEvents'];
-  const blank = () => ({version:1, mode:'off', stats:{dugCount:0, unloadedCount:0, mathEvents:0, wordsHeard:{}}, dailyLog:[]});
+  const additions = ['quizzesSolved','ordersDone'];
+  const counters = ['dugCount','unloadedCount','mathEvents',...additions];
+  const zeroCounts = () => Object.fromEntries(counters.map(key => [key,0]));
+  const blank = () => ({version:1, mode:'off', stats:{...zeroCounts(), wordsHeard:{}}, dailyLog:[], quizRounds:{}});
   let data = blank();
   const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const shape = (v, keys) => object(v) && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v,k));
@@ -15,8 +17,20 @@ function createEduProfile(storage = () => window.localStorage, clock = () => new
     if (typeof raw !== 'string' || raw.length > EDU_MAX_JSON) throw Error('档案需要是 1 MB 以内的 JSON 文本。');
     let v;
     try { v = JSON.parse(raw) } catch { throw Error('JSON 格式有误，请检查是否复制完整。') }
-    if (!shape(v,['version','mode','stats','dailyLog']) || v.version !== 1 || !EDU_MODES.includes(v.mode))
+    if (object(v) && !Object.hasOwn(v,'quizRounds')) v.quizRounds={};
+    if (!shape(v,['version','mode','stats','dailyLog','quizRounds']) || v.version !== 1 || !EDU_MODES.includes(v.mode))
       throw Error('档案版本、字段或学习模式无效。');
+    if (!object(v.quizRounds) || !Object.entries(v.quizRounds).every(([key,round])=>{
+      const match=/^(egg|win)-(0|[1-9][0-9]?)$/.exec(key);
+      return match && Number(match[2])<EDU_LEVELS.length && Number.isInteger(round) && round>=0 && round<=1e8;
+    })) throw Error('问答的关卡或重建次数无效。');
+    // M1 backups have neither of the M2 counters.
+    function migrate(row) {
+      if (object(row) && additions.every(k => !Object.hasOwn(row,k))) {
+        for (const k of additions) row[k] = 0;
+      }
+    }
+    migrate(v.stats);
     if (!shape(v.stats,[...counters,'wordsHeard']) || !counters.every(k => count(v.stats[k])))
       throw Error('学习次数需要是范围内的非负整数。');
     const words = v.stats.wordsHeard;
@@ -25,6 +39,7 @@ function createEduProfile(storage = () => window.localStorage, clock = () => new
     if (!Array.isArray(v.dailyLog) || v.dailyLog.length > daysKept) throw Error('每日记录最多保留 90 天。');
     const dates = new Set(), firstHeard = new Set();
     for (const day of v.dailyLog) {
+      migrate(day);
       if (!shape(day,['date',...counters,'newWords']) || typeof day.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day.date) ||
           new Date(day.date+'T00:00:00Z').toJSON()?.slice(0,10) !== day.date || dates.has(day.date) ||
           !counters.every(k => count(day[k]) && day[k] <= v.stats[k]) || !Array.isArray(day.newWords))
@@ -36,11 +51,12 @@ function createEduProfile(storage = () => window.localStorage, clock = () => new
       dates.add(day.date);
     }
     if (counters.some(k => v.dailyLog.reduce((sum,day) => sum+day[k],0) > v.stats[k])) throw Error('每日合计超过了累计次数。');
+    v.dailyLog.sort((a,b) => a.date.localeCompare(b.date));
     return v;
   }
   try { data = parse(storage().getItem(EDU_STORAGE_KEY)) } catch { /* Start in pure play. */ }
-  function persist() {
-    try { storage().setItem(EDU_STORAGE_KEY, JSON.stringify(data)); return true } catch { return false }
+  function persist(value=data) {
+    try { storage().setItem(EDU_STORAGE_KEY, JSON.stringify(value)); return true } catch { return false }
   }
   function dateKey() {
     const d = clock();
@@ -48,13 +64,14 @@ function createEduProfile(storage = () => window.localStorage, clock = () => new
   }
   function today() {
     const date = dateKey();
-    return data.dailyLog.find(d => d.date === date) || {date, dugCount:0, unloadedCount:0, mathEvents:0, newWords:[]};
+    return data.dailyLog.find(d => d.date === date) || {date, ...zeroCounts(), newWords:[]};
   }
   function record(keys, heard=[]) {
     if (data.mode === 'off') return;
     const day = today();
     if (!data.dailyLog.includes(day)) {
       data.dailyLog.push(day);
+      data.dailyLog.sort((a,b) => a.date.localeCompare(b.date));
       if (data.dailyLog.length > daysKept) data.dailyLog.shift();
     }
     for (const key of keys) {
@@ -74,6 +91,14 @@ function createEduProfile(storage = () => window.localStorage, clock = () => new
   return {
     get mode() { return data.mode },
     today, record,
+    quizSolved(kind,id,round) { return data.quizRounds[kind+'-'+id]===round },
+    completeQuiz(kind,id,round) {
+      const key=kind+'-'+id;
+      if (data.mode==='off' || data.quizRounds[key]===round) return false;
+      data.quizRounds[key]=round;
+      record(['quizzesSolved']);
+      return true;
+    },
     setMode(mode) {
       if (!EDU_MODES.includes(mode)) throw Error('未知学习模式。');
       data.mode = mode;
@@ -83,8 +108,9 @@ function createEduProfile(storage = () => window.localStorage, clock = () => new
     importData(rawJson) {
       try {
         const imported = parse(rawJson);
+        if (!persist(imported)) throw Error('设备未能保存导入的档案，原学习记录已保留。');
         data = imported;
-        return {ok:true, saved:persist()};
+        return {ok:true, saved:true};
       } catch (error) { return {ok:false, error:error.message} }
     }
   };
