@@ -24,13 +24,20 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory game/preview
 2. 用 Xcode 打开 `ipad/ForestDigger.xcodeproj`，选择 iPad 模拟器并运行 ForestDigger。
 3. 安装到自己的 iPad 时，在 Signing & Capabilities 中选择自己的签名团队和唯一 Bundle Identifier。
 
+## 家长学习设置
+
+游戏默认纯玩。长按顶栏右侧的书本 1.2 秒，可以切换数学数感、英语工地或双语进阶。数学模式用土块表示车斗容量和卸土加法，英语模式读出建筑、材料和场景。点气泡可以重听，声音开关也控制学习语音。学习语音使用设备的语音合成功能，离线发音取决于设备已安装的声音。
+
+家长面板显示今天的数数与合并次数，以及首次听到的英文词。展开「学习档案」可复制 JSON 备份，或粘贴备份并导入。学习记录使用独立的 `little-digger-edu-v1` 键，保留累计次数和最近 90 条每日记录。
+
 ## 测试
 
-使用 Node.js 运行关卡路线和存档升级检查。
+使用 Node.js 运行关卡路线、存档升级和学习系统检查。
 
 ```sh
 node tests/layouts.mjs
 node tests/save-migration.mjs
+node tests/edu.mjs
 ```
 
 ## 公开版素材

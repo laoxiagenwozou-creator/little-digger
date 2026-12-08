@@ -9,6 +9,10 @@ for f in sorted((root/'assets').glob('*')):
 src=(root/'index.html').read_text().replace('/*CHARACTERS*/',(root/'town/characters.js').read_text())
 for tag,file in [('STYLE','style.css'),('PARKSTYLE','park/style.css'),('PARK','park/park.js'),('WONDERS','wonders/scenes.js'),('WONDERSTYLE','wonders/style.css'),('MODEL','model.js'),('RENDER','render.js'),('AUDIO','audio.js'),('CELEBRATION','town/celebration.js'),('GAME','game.js')]:
     src=src.replace('/*'+tag+'*/',(root/file).read_text())
+edu = root / 'edu'
+src = src.replace('/*EDUSTYLE*/', (edu / 'edu.css').read_text())
+src = src.replace('/*EDU*/', '\n'.join((edu / name).read_text() for name in
+                                     ('catalog.js', 'profile.js', 'engine.js', 'ui.js')))
 audio={}
 stories=json.loads((root/'town'/'stories.json').read_text())
 durations=json.loads((root/'town'/'durations.json').read_text())

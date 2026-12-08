@@ -19,16 +19,17 @@ const SHAPES={
 function icon(id){return '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+SHAPES[id]+'</svg>'}
 document.querySelectorAll('[data-ico]').forEach(el=>{el.innerHTML=icon(el.dataset.ico)});
 $('beaverPortrait').src=ART.beaver;
-const state=restore(),field=new WorkField($('world')),mixer=new GameAudio();
+const state=restore(),field=new WorkField($('world')),mixer=new GameAudio(state.sound);
 let level,run,path,selected=null,busyUntil=0,toastTimer=0,winTimer=0,hold=null,holdTimer=0,digTimer=0,digPointer=null;
 let known=BADGES.map(b=>b[3](state)>=b[4]),lastScene=-1;
 const modal=$('dlg');
+const edu=mountEdu({audio:mixer,getLevel:()=>[state.active,level],openDialog:modalBody,closeDialog:()=>modal.close(),notify:toast});
 function tone(freq,duration=.13,delay=0){
  if(!state.sound||!mixer.ctx)return;try{const context=mixer.ctx;
  const osc=context.createOscillator(),g=context.createGain(),t=context.currentTime+delay;osc.type='triangle';osc.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.055,t+.014);g.gain.exponentialRampToValueAtTime(.001,t+duration);osc.connect(g);g.connect(context.destination);osc.start(t);osc.stop(t+duration+.02)}catch{}
 }
 function voice(key,automatic=false){if(state.sound)mixer.speak(key,automatic)}
-function warmAudio(){mixer.musicEnabled=state.music;mixer.unlock()}
+function warmAudio(){mixer.musicEnabled=state.music;mixer.unlock();edu.onAudioReady()}
 document.addEventListener('pointerdown',warmAudio,{capture:true});
 document.addEventListener('keydown',warmAudio,{capture:true});
 function hintVoice(){
@@ -68,7 +69,7 @@ function drive(screenDir){
   const aimed=options(level,run);if(aimed)selected=null;
   if(!aimed&&inside(plus(old,d))&&plus(old,d)[0]===level.water&&!bridgeRows(level,run).includes(plus(old,d)[1])){toast('从木桥过河');voice('bridge',true)}
  }
- badgeCheck();update();save();const now=options(level,run);if(now&&!before)voice(now.kind==='site'?buildPrompt():'readyDig',true);return moved;
+ badgeCheck();update();save();const now=options(level,run);if(now&&!before&&!edu.coachesWork)voice(now.kind==='site'?buildPrompt():'readyDig',true);return moved;
 }
 function act(){
  if(modal.open||performance.now()<busyUntil)return;if(finished()){showWin();return}
@@ -78,8 +79,22 @@ function act(){
  if(e.kind==='pile'){tone(190,.11);tone(470,.12,.18);if(!run.left[e.i])toast('这个土堆挖完啦！')}
  else{tone(392,.12);tone(523,.16,.11);tone(659,.16,.21);toast('送到 '+e.amount+' 铲土')}
  field.work(e);badgeCheck();update();save();
- if(finished()){if(state.active<TOWN_START)voice('win');else mixer.silenceVoice()}else if(e.kind==='site'){if(level.shortcut!==undefined&&run.built===e.amount){voice('shortcut-open');toast('新桥通车啦！绿色桥面可以走近路')}else if(state.active>=FRIENDS_START&&run.built===e.amount&&!state.stickers.includes(state.active)){voice('egg-found');toast('发现彩蛋 · 点点发光的'+FRIENDS[state.active-FRIENDS_START].prop)}else voice('unload',true)}else if(run.bag.length===level.capacity)voice('full',true);else if(!run.left[e.i])voice('empty',true);
- if(finished()){const id=state.active;winTimer=setTimeout(()=>{if(state.active===id&&finished()&&!modal.open)showWin()},770)}
+ if(e.kind==='pile')edu.onDig(e.material,run.bag.length,level.capacity,run.left.reduce((a,b)=>a+b,0));
+ else edu.onUnload(e.amount,run.built-e.amount,run.built,total(level));
+ if(finished()){
+  if(!mixer.speech){if(state.active<TOWN_START)voice('win');else mixer.silenceVoice()}
+  const id=state.active;
+  function celebrate(){
+   if(state.active!==id||!finished()||modal.open)return;
+   if(mixer.speech){winTimer=setTimeout(celebrate,180);return}
+   showWin();
+  }
+  winTimer=setTimeout(celebrate,770);
+ }else if(e.kind==='site'){
+  if(level.shortcut!==undefined&&run.built===e.amount){if(!mixer.speech)voice('shortcut-open');toast('新桥通车啦！绿色桥面可以走近路')}
+  else if(state.active>=FRIENDS_START&&run.built===e.amount&&!state.stickers.includes(state.active)){if(!mixer.speech)voice('egg-found');toast('发现彩蛋 · 点点发光的'+FRIENDS[state.active-FRIENDS_START].prop)}
+  else voice('unload',true);
+ }else if(run.bag.length===level.capacity)voice('full',true);else if(!run.left[e.i])voice('empty',true);
 }
 function stopHold(){clearTimeout(holdTimer);hold=null;for(const el of $('pad').children)el.classList.remove('held')}
 function startHold(el,pointer){
@@ -118,7 +133,7 @@ $('action').onpointerdown=e=>{
 $('action').onpointerup=$('action').onpointercancel=$('action').onlostpointercapture=e=>{if(e.pointerId===digPointer)stopDig()};
 $('action').onclick=e=>{if(e.detail===0)act()};
 $('guide').onclick=()=>{if(!state.sound){toast($('hint').textContent);return}voice(hintVoice())};
-$('sound').onclick=()=>{if(state.sound)mixer.silenceVoice();state.sound=!state.sound;if(state.sound)tone(554,.13);save();update()};
+$('sound').onclick=()=>{if(state.sound)mixer.silenceVoice();state.sound=!state.sound;mixer.soundOn=state.sound;if(state.sound)tone(554,.13);save();update()};
 $('music').onclick=()=>{state.music=!state.music;mixer.setMusic(state.music);update();save();toast(state.music?'配乐已开启':'配乐已关闭')};
 const keys={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3,w:0,d:1,s:2,a:3};
 window.addEventListener('keydown',e=>{if(modal.open)return;
@@ -135,7 +150,7 @@ function selectLevel(id,replay=false){
  if(!allowed(id))return;
  cancelThanks();
  if(replay&&state.runs[id].built===total(LEVELS[id]))state.runs[id]=newRun(id,state.runs[id].round+1);
- selected=null;busyUntil=0;state.active=id;modal.close();update();save();if(finished())showWin();else {toast(level.env+' · '+level.home);voice('new',true)}
+ selected=null;busyUntil=0;state.active=id;modal.close();update();save();edu.onLevelEnter(id,level);if(finished())showWin();else {toast(level.env+' · '+level.home);voice('new',true)}
 }
 function showMaps(chapter=state.active>=WONDERS_START?'wonders':state.active>=FRIENDS_START?'park':state.active>=TOWN_START?'town':'nature',group){
  const park=chapter==='park',town=chapter==='town',wonders=chapter==='wonders';
@@ -164,4 +179,4 @@ function showWin(){
 $('eggSpot').onclick=()=>openEgg(state.active);$('maps').onclick=()=>showMaps();$('medals').onclick=showBadges;$('close').onclick=()=>modal.close();
 modal.addEventListener('close',()=>{if(!modal.open){cancelThanks();if($('eggBoard'))mixer.silenceVoice()}field.wake();update()});
 new ResizeObserver(()=>{field.resize();update()}).observe($('field'));
-update();field.resize();save();
+update();field.resize();save();edu.onLevelEnter(state.active,level);

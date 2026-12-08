@@ -1,0 +1,24 @@
+#eduEntry{position:relative;width:42px;padding:0;touch-action:none;-webkit-touch-callout:none}
+#eduEntry svg{width:24px;height:24px}
+#eduEntry .hold-ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform:rotate(-90deg)}
+.hold-ring circle{fill:none;stroke:#387e63;stroke-width:3;stroke-dasharray:100;stroke-dashoffset:100}
+.edu-holding .hold-ring circle{animation:edu-hold 1.2s linear forwards}
+@keyframes edu-hold{to{stroke-dashoffset:0}}
+#eduStrip[hidden]{display:none}
+#eduStrip{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;min-height:43px;background:#faf5e5;border-bottom:1px solid #c8c7ae;padding:3px 8px}
+.edu-pill,.edu-place{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid #96ad94;border-radius:18px;background:#f4f8e8;color:#294e42;padding:5px 12px;min-height:35px;font-size:16px}
+.edu-place{color:#485e69;border-color:#acbec3;background:#f0f7f5;font-size:14px}
+.edu-pill small{font-size:13px;font-weight:700}.edu-blocks{display:inline-flex;align-items:center;gap:2px}.edu-term{display:inline-flex;align-items:center;gap:4px}
+.edu-unit,.edu-empty,.edu-swatch,.edu-ten{display:inline-block;width:8px;height:10px;border:1px solid #725c45;border-radius:2px;background:var(--soil)}
+.edu-empty{border:1px dashed #a8a58e;background:transparent}.edu-swatch{width:18px;height:16px}
+.edu-ten{width:9px;height:23px;background:repeating-linear-gradient(to top,#a87443 0 1.3px,#f0dabb 1.3px 2.2px)}
+.edu-term:last-of-type .edu-blocks{animation:edu-merge .35s ease-out}
+@keyframes edu-merge{from{transform:translateX(-5px);opacity:.45}}
+@media(prefers-reduced-motion:reduce){.edu-term .edu-blocks{animation:none!important}}
+.edu-panel{display:grid;gap:15px}.edu-panel fieldset{border:0;padding:0;margin:0}.edu-panel legend,.edu-panel h3{font-size:17px;font-weight:800;margin:0 0 7px}
+.edu-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.edu-option,.edu-tools button{padding:10px;border:1.5px solid #acb59a;border-radius:12px;background:#fffbee;font-weight:700}
+.edu-option:has(:checked){background:#daead2;border-color:#588063}.edu-option input{accent-color:#357759;margin:0 8px 0 0}
+.edu-panel section{padding:12px;background:#edf2df;border-radius:12px}.edu-panel section p{overflow-wrap:anywhere}.edu-panel details summary{cursor:pointer;font-weight:700}.edu-panel details label{display:block;margin-top:8px}
+.edu-panel textarea{width:100%;resize:vertical;padding:9px;font:14px monospace;user-select:text}.edu-tools{display:flex;gap:8px;margin:5px 0}
+@media(max-width:650px){#eduEntry{width:36px}header nav{gap:4px}.edu-pill,.edu-place{padding:4px 6px;font-size:13px;gap:3px}.edu-unit,.edu-empty{width:6px}.edu-pill small{font-size:11px}.edu-term{gap:2px}}
