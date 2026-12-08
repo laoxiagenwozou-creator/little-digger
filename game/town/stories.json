@@ -1,0 +1,146 @@
+[
+  {
+    "team": [
+      "redpanda",
+      "squirrel"
+    ],
+    "lines": [
+      [
+        "redpanda",
+        "谢谢你，小小建筑师！消防车有新车库啦！"
+      ],
+      [
+        "squirrel",
+        "红色消防站真醒目！我从天上也能找到团团啦！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "kingfisher",
+      "hedgehog"
+    ],
+    "lines": [
+      [
+        "kingfisher",
+        "谢谢你盖好警察局！我的巡逻车可以从这里出发啦！"
+      ],
+      [
+        "hedgehog",
+        "装备柜也有位置啦！谢谢你！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "hedgehog"
+    ],
+    "lines": [
+      [
+        "hedgehog",
+        "听，火车进站啦！谢谢你盖了这么棒的车站！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "redpanda",
+      "squirrel"
+    ],
+    "lines": [
+      [
+        "redpanda",
+        "谢谢你盖好医院！我们可以在这里照顾受伤的小动物啦！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "penguin"
+    ],
+    "lines": [
+      [
+        "penguin",
+        "哇，小鱼游进新家啦！谢谢你盖了水族馆！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "hedgehog",
+      "kingfisher"
+    ],
+    "lines": [
+      [
+        "hedgehog",
+        "快看，长脖子恐龙！谢谢你给化石盖了博物馆！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "squirrel"
+    ],
+    "lines": [
+      [
+        "squirrel",
+        "谢谢你盖好图书馆！我们一起读一本冒险故事吧！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "kingfisher",
+      "hedgehog"
+    ],
+    "lines": [
+      [
+        "kingfisher",
+        "当，当！钟楼报时啦！谢谢你给小镇盖了大钟楼！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "squirrel",
+      "penguin"
+    ],
+    "lines": [
+      [
+        "squirrel",
+        "星星好亮呀！谢谢你盖好天文台。快来看看望远镜！"
+      ]
+    ]
+  },
+  {
+    "team": [
+      "redpanda",
+      "kingfisher",
+      "squirrel",
+      "hedgehog",
+      "penguin"
+    ],
+    "lines": [
+      [
+        "kingfisher",
+        "森林伙伴，集合啦！谢谢你给我们盖了新总部！"
+      ],
+      [
+        "redpanda",
+        "我的消防装备准备好啦！谢谢你！"
+      ],
+      [
+        "squirrel",
+        "我从塔顶看见整个松叶小镇啦！"
+      ],
+      [
+        "hedgehog",
+        "新总部真棒！给小小建筑师挥挥爪！"
+      ],
+      [
+        "penguin",
+        "谢谢你，我们一起出发吧！"
+      ]
+    ]
+  }
+]

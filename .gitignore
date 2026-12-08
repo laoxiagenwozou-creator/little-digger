@@ -1,0 +1,13 @@
+.DS_Store
+*.mobileprovision
+*.ipa
+*.p12
+*.pem
+*.log
+.env*
+__pycache__/
+.venv/
+DerivedData/
+xcuserdata/
+game/preview/
+ipad/Game/game.html
