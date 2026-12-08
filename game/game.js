@@ -145,7 +145,7 @@ window.addEventListener('blur',endInput);
 function endInput(){stopHold();stopDig();touch=null}
 document.addEventListener('visibilitychange',()=>{endInput();if(document.hidden){save();mixer.pause()}else{field.wake();if(mixer.ctx)warmAudio()}});
 window.addEventListener('pagehide',()=>{endInput();mixer.pause();save()});
-function modalBody(title,html){cancelThanks();endInput();clearTimeout(winTimer);$('dt').textContent=title;$('dc').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
+function modalBody(title,html){edu.closeQuiz();cancelThanks();endInput();clearTimeout(winTimer);$('dt').textContent=title;$('dc').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
 function selectLevel(id,replay=false){
  if(!allowed(id))return;
  cancelThanks();
@@ -182,6 +182,11 @@ function showWin(){
  $('replay').onclick=()=>selectLevel(i,true);$('next').onclick=()=>hasNext?selectLevel(i+1):showMaps('wonders');
 }
 $('eggSpot').onclick=()=>openEgg(state.active);$('maps').onclick=()=>showMaps();$('medals').onclick=showBadges;$('close').onclick=()=>modal.close();
-modal.addEventListener('close',()=>{if(!modal.open){cancelThanks();if($('eggBoard'))mixer.silenceVoice()}field.wake();update()});
+function resumeFieldAfterDialog(){
+ if(modal.open)return;
+ cancelThanks();if($('eggBoard'))mixer.silenceVoice();
+ update();field.wake();
+}
+modal.addEventListener('close',resumeFieldAfterDialog);
 new ResizeObserver(()=>{field.resize();update()}).observe($('field'));
 update();field.resize();save();edu.onLevelEnter(state.active,level,run.left,run.bag.length);

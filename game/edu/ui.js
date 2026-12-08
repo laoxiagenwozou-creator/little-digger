@@ -81,7 +81,9 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
       label.append(radio,document.createTextNode(modeNames[mode]));root.querySelector('.edu-modes').append(label);
     }
     root.querySelector('#eduApply').onclick=()=>{
-      const saved=profile.setMode(root.querySelector('input:checked').value);
+      const mode=root.querySelector('input:checked').value;
+      if (mode===profile.mode) {closeDialog();return}
+      const saved=profile.setMode(mode);
       apply();if(!saved)notify('设置已在本次游戏生效，设备存储不可用。');
     };
     const box=root.querySelector('#eduJson'),result=root.querySelector('#eduResult');
@@ -95,6 +97,12 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
     };
   }
   // A completed egg and a completed finish challenge are independent for each playthrough.
+  let quizOpen=false;
+  function closeQuiz() {
+    if (!quizOpen) return;
+    quizOpen=false;
+    audio.stopSpeech();
+  }
   function challenge(kind,id,round,level,proceed) {
     if (profile.mode==='off' || profile.quizSolved(kind,id,round)) return false;
     const quiz=createEduQuiz(profile.mode,id,level,()=>{
@@ -105,14 +113,15 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
       <button class="edu-listen" aria-label="重听题目">🔊</button>
       <div class="edu-question"></div><div class="edu-answers"></div>
       <button class="edu-skip"></button></section>`);
+    quizOpen=true;
     const root=dialog.querySelector('.edu-quiz'),q=quiz.question;
     const listen=root.querySelector('.edu-listen'),skip=root.querySelector('.edu-skip');
     const prompt=root.querySelector('.edu-question'),options=root.querySelector('.edu-answers');
     let leaving=false;
-    function live(){return !leaving && dialog.open && root.isConnected}
+    function live(){return quizOpen && !leaving && dialog.open && root.isConnected}
     function leave(stars=false) {
       if (!live()) return;
-      leaving=true;audio.stopSpeech();proceed();
+      leaving=true;closeQuiz();proceed();
       if (stars) {
         const burst=node('span','edu-stars','★  ✦  ★');burst.setAttribute('aria-hidden','true');
         dialog.append(burst);setTimeout(()=>burst.remove(),1000);
@@ -131,7 +140,7 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
     let listenToken=0;
     const listenAgain=()=>{
       const token=++listenToken;let heard=false;
-      const started=audio.speakText({text:q.speech,lang:q.lang,force:true,
+      const started=audio.speakText({text:q.speech,lang:q.lang,audioKey:q.audioKey,force:true,
         onStart:()=>{heard=true;if(q.word)profile.record([],q.word)}});
       // A matching picture also makes listening questions playable with sound off.
       if (!q.pictures.length) {
@@ -159,13 +168,21 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
         if(result==='retry'){
           if(button.classList.contains('edu-retry'))return;
           button.classList.add('edu-retry');setTimeout(()=>button.classList.remove('edu-retry'),400);
-          audio.speakText({text:'Try again!',force:true});return;
+          audio.speakText({text:'Try again!',lang:'en-US',audioKey:'edu-try-again',force:true});return;
         }
         for(const b of options.children)b.disabled=true;
         listen.disabled=true;skip.disabled=true;
         button.classList.add('edu-correct');button.append(node('span','edu-answer-star','★'));
-        audio.speakText({text:q.lang==='en-US'?'Great job!':'真棒！',lang:q.lang,force:true});
-        setTimeout(()=>leave(true),950);
+        const praise=q.lang!=='en-US'?{text:'真棒！'}:
+          kind==='win'?{text:'Awesome!',audioKey:'edu-awesome'}:{text:'Great job!',audioKey:'edu-great'};
+        audio.speakText({...praise,lang:q.lang,force:true});
+        const greeting=audio.speech,deadline=performance.now()+2400;
+        function continueAfterPraise(){
+          if(!live())return;
+          if(greeting && audio.speech===greeting && performance.now()<deadline)setTimeout(continueAfterPraise,120);
+          else leave(true);
+        }
+        setTimeout(continueAfterPraise,950);
       };
       options.append(button);
     }
@@ -179,7 +196,7 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
     button.disabled=done;button.onclick=()=>challenge('win',id,round,level,back);parent.append(button);
   }
   dialog.addEventListener('close',()=>{
-    if (!dialog.open && dialog.querySelector('.edu-quiz')) audio.stopSpeech();
+    if (!dialog.open) closeQuiz();
   });
   let press=null, timer=0;
   function cancel() {
@@ -213,5 +230,5 @@ function mountEdu({audio, getLevel, openDialog, closeDialog, notify, highlight})
   entry.onkeyup=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();release('key')}};
   window.addEventListener('blur',cancel);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()});
-  return Object.assign(engine,{challenge,winButton});
+  return Object.assign(engine,{challenge,winButton,closeQuiz});
 }

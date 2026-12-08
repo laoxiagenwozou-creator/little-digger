@@ -44,6 +44,14 @@ def pack():
     audio = {key: encoded(ROOT / 'audio' / (key + '.mp3'))
              for key in [*json.loads(read('voice-lines.json')), *durations]}
     audio['music'] = encoded(ROOT / 'audio/music.m4a')
+    index = ROOT / 'edu/voice-keys.json'
+    if index.is_file():
+        for key in json.loads(read('edu/voice-keys.json')):
+            if not re.fullmatch(r'edu-[a-z0-9]+(?:-[a-z0-9]+)*', key):
+                raise ValueError(f'Invalid education audio key: {key}')
+            clip = ROOT / 'audio' / (key + '.mp3')
+            if clip.is_file():
+                audio[key] = encoded(clip)
     data = {'FRIENDS': friends, 'ART': assets, 'STORIES': stories,
             'DURATIONS': durations, 'SOUND_DATA': audio}
     scripts = {tag: read(file) for tag, file in SCRIPTS.items()}

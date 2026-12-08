@@ -9,7 +9,7 @@ function createEduEngine(profile, audio, ui, random=Math.random) {
   function play(force, cue) {
     if (!cue || profile.mode === 'off') return;
     return audio.speakText({
-      text:cue.speech, lang:cue.lang, force,
+      text:cue.speech, lang:cue.lang, audioKey:cue.audioKey, force,
       onStart:() => { if (cue.word && profile.mode !== 'off') profile.record([],cue.word) }
     });
   }
@@ -34,7 +34,7 @@ function createEduEngine(profile, audio, ui, random=Math.random) {
     ui.show(cue, () => play(true,replay), () => play(true,cue.place));
     if (retryTimer && pending?.completed && !instruction?.completed) {
       // Children often hold the dig button. Keep the cheer, drop the old order's directions.
-      pending={completed:true,lang:'en-US',speech:'Hooray! Order done!'};
+      pending={completed:true,lang:'en-US',speech:'Awesome! Order done!',audioKey:'edu-order-done'};
       return;
     }
     announce(instruction || cue, !!instruction);
@@ -57,8 +57,11 @@ function createEduEngine(profile, audio, ui, random=Math.random) {
     const {material,needed,done}=order, item=EDU_MATERIALS[material];
     const mixed=profile.mode==='mix-l2';
     const count=EDU_NUMBERS[needed] ?? String(needed);
-    const speech=mixed?'Dig '+count+(needed===1?' scoop of ':' scoops of ')+item.en+'!':"Let's dig "+item.en+'!';
-    return {label:item.en,color:item.color,needed,done,mixed,speech,lang:'en-US',word:item.en};
+    const speech=mixed?"Let's dig "+count+(needed===1?' scoop of ':' scoops of ')+item.en+'!':"Let's dig "+item.en+'!';
+    const audioKey=['edu-dig'];
+    if(mixed)audioKey.push('edu-num-'+needed,needed===1?'edu-scoop':'edu-scoops');
+    audioKey.push('edu-mat-'+material);
+    return {label:item.en,color:item.color,audioKey,needed,done,mixed,speech,lang:'en-US',word:item.en};
   }
   function showOrder() {
     const cue=orderCue();
@@ -76,12 +79,14 @@ function createEduEngine(profile, audio, ui, random=Math.random) {
         profile.record(['ordersDone']);
         assign(stock,material);
         const next=orderCue();
-        feedback={completed:true,speech:'Hooray! '+(next?next.speech:'Order done!'),detail:'★ 订单完成',word:next?.word};
+        feedback={completed:true,speech:'Awesome! Order done!'+(next?' '+next.speech:''),
+          audioKey:['edu-order-done',...(next?.audioKey || [])],detail:'★ 订单完成',word:next?.word};
       }
     } else {
       order.wrongDigStreak++;
       if (order.wrongDigStreak===2 && stock.size>=2) ui.highlight(order.material);
-      feedback={speech:"That's "+dug+"! Let's find "+target+"!",detail:dug+' → '+target,word:[dug,target]};
+      feedback={speech:"That's "+dug+"! Let's find "+target+"!",audioKey:['edu-thats','edu-mat-'+material,'edu-find','edu-mat-'+order.material],
+        detail:dug+' → '+target,word:[dug,target]};
     }
     if (order && stock.size<2) {
       order=null;ui.highlight(null);
@@ -102,10 +107,11 @@ function createEduEngine(profile, audio, ui, random=Math.random) {
     }
     assign(available());
     const instruction=showOrder();
+    const buildKeys=['edu-build','edu-home-'+levelIndex];
     present({kind:'goal', label:scene.home, detail:level.home, word:scene.home, lang:'en-US',
       place:{label:scene.env,word:scene.env,lang:'en-US',speech:scene.env+'. '+scene.envPhrase},
-      speech:EDU_PROMPTS.build(scene.home)},instruction && {...instruction,
-        speech:EDU_PROMPTS.build(scene.home)+' '+instruction.speech,word:[scene.home,instruction.word]});
+      audioKey:buildKeys,speech:EDU_PROMPTS.build(scene.home)},instruction && {...instruction,
+        speech:EDU_PROMPTS.build(scene.home)+' '+instruction.speech,audioKey:[...buildKeys,...instruction.audioKey],word:[scene.home,instruction.word]});
   }
   function onDig(materialIdx, bagCount, capacity, totalLeft) {
     if (profile.mode === 'off') return;
@@ -115,16 +121,17 @@ function createEduEngine(profile, audio, ui, random=Math.random) {
     const feedback=fillOrder(materialIdx);
     if (!math) {
       present({kind:'word', label:material.en, detail:feedback?.detail || material.zh, color:material.color,
-        word:material.en, lang:'en-US', speech:material.en+'!'},feedback);
+        word:material.en, lang:'en-US', audioKey:'edu-mat-'+materialIdx, speech:material.en+'!'},feedback);
       return;
     }
     const full = bagCount===capacity, oneMore = bagCount===capacity-1;
     const count = EDU_NUMBERS[bagCount] ?? String(bagCount);
-    const tail = full ? EDU_PROMPTS.full : oneMore ? EDU_PROMPTS.last : material.shortEn+'!';
+    const tail = full ? EDU_PROMPTS.full : oneMore ? EDU_PROMPTS.last : material.en+'!';
     const zh = full ? '满啦！去卸土！' : oneMore ? '再来一铲！' : '';
     present({kind:'count', bagCount, capacity, full, oneMore, color:material.color,
       label:bagCount+' / '+capacity, detail:feedback?.detail || (mixed ? tail : zh || (totalLeft===0?'土堆挖完啦':'铲土')),
-      word:mixed ? [count, ...(full ? ['full'] : oneMore ? ['one','more'] : [material.shortEn])] : null,
+      word:mixed ? [count, ...(full ? ['full'] : oneMore ? ['one','more'] : [material.en])] : null,
+      audioKey:mixed && EDU_NUMBERS[bagCount] ? ['edu-num-'+bagCount,full?'edu-full':oneMore?'edu-one-more':'edu-mat-'+materialIdx] : null,
       lang:mixed?'en-US':'zh-CN', speech:mixed ? count+'! '+tail : bagCount+'铲！'+zh},feedback);
   }
   function onUnload(addedCount, prevBuilt, newBuilt, totalNeeded) {

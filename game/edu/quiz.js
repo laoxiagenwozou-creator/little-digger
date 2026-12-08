@@ -22,14 +22,23 @@ function createEduQuiz(mode, levelId, level, solved, random=Math.random) {
     const buildings=kind==='building', table=buildings?EDU_LEVELS:EDU_MATERIALS;
     const target=buildings?levelId:material, prefix=buildings?'home':'soil';
     const label=i=>buildings?table[i].home:table[i].en;
-    const others=shuffle(table.map((_,i)=>i).filter(i=>i!==target && label(i)!==label(target)));
+    const seen=new Set([label(target)]),others=[];
+    for(const i of shuffle(table.map((_,index)=>index))){
+      const text=label(i);
+      if(seen.has(text))continue;
+      seen.add(text);others.push(i);
+      if(others.length===2)break;
+    }
+    if(others.length<2)return null;
     const option=i=>({image:prefix+i,count:1,label:label(i)});
-    q.lang='en-US';q.word=label(target);q.speech='Find the '+q.word+'!';
+    q.lang='en-US';q.word=label(target);q.speech=q.word+'!';
+    q.audioKey=(buildings?'edu-home-':'edu-mat-')+target;
     correct=option(target);q.choices=[correct,...others.slice(0,2).map(option)];
   } else if (kind==='quantity') {
     const count=between(1,3), other=pick(EDU_MATERIALS.map((_,i)=>i).filter(i=>i!==material));
     const option=(i,n)=>({image:'soil'+i,count:n,label:n+' · '+EDU_MATERIALS[i].en});
-    q.lang='en-US';q.word=soil.en;q.speech='Find '+EDU_NUMBERS[count]+(count===1?' load of ':' loads of ')+soil.en+'!';
+    q.lang='en-US';q.word=soil.en;q.speech="Let's find "+EDU_NUMBERS[count]+(count===1?' scoop of ':' scoops of ')+soil.en+'!';
+    q.audioKey=['edu-find','edu-num-'+count,count===1?'edu-scoop':'edu-scoops','edu-mat-'+material];
     correct=option(material,count);
     q.choices=[correct,option(other,count),option(material,count%3+1)];
   } else {
@@ -40,6 +49,9 @@ function createEduQuiz(mode, levelId, level, solved, random=Math.random) {
     if (kind==='add') q.pictures.push({image:img,count:b});
     q.speech=kind==='count'?'数一数，这里有几铲'+soil.zh+'？':
       kind==='add'?'把两堆'+soil.zh+'合起来，一共有几铲？':'划掉的土运走啦，还剩几铲？';
+    if(mode==='mix-l2' && kind==='add'){
+      q.lang='en-US';q.speech="Let's count!";q.audioKey='edu-count';
+    }
     const low=kind==='subtract'?0:1;
     const others=shuffle(Array.from({length:limit-low+1},(_,i)=>low+i).filter(n=>n!==answer));
     const option=n=>({number:n,label:String(n)});

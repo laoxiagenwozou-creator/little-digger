@@ -148,7 +148,7 @@ dig(0);assert.equal(rings.at(-1),null);dig(0);assert.equal(rings.at(-1),1);asser
 dig(1);assert.equal(rings.at(-1),null);assert.equal(orders.at(-1).done,1);
 dig(0);assert.equal(rings.at(-1),null);dig(0);assert.equal(rings.at(-1),1);
 dig(2);dig(1);assert.equal(p.today().ordersDone,1);assert.equal(rings.at(-1),null);
-assert.equal(orders.at(-1).label,'forest soil');assert.match(prompts.at(-1).text,/Hooray/);
+assert.equal(orders.at(-1).label,'forest soil');assert.match(prompts.at(-1).text,/Awesome! Order done!/);
 dig(1);dig(1);assert.equal(rings.at(-1),0);
 lesson.onLevelEnter(1,l,[2,0,0]);assert.equal(rings.at(-1),null);assert.equal(orders.at(-1),null);
 p.setMode('en-l1');lesson.onLevelEnter(0,l,[4,2,0]);assert.equal(orders.at(-1).needed,1);
@@ -240,3 +240,134 @@ await vm.runInContext(`(async()=>{
   queue.at(-1).onend();assert.equal(gain.at(-1),false);
 })()`,ctx);
 console.log('Audio race: a late recording decode cannot take over a newer spoken instruction.');
+
+const index=JSON.parse(fs.readFileSync('game/edu/voice-keys.json','utf8'));
+ctx.voiceIndex=index;
+vm.runInContext(`
+const texts=new Set(Object.keys(voiceIndex));
+EDU_NUMBERS.forEach((n,i)=>assert.equal(voiceIndex['edu-num-'+i],n[0].toUpperCase()+n.slice(1)));
+EDU_MATERIALS.forEach((m,i)=>assert.equal(voiceIndex['edu-mat-'+i],m.en));
+EDU_LEVELS.forEach((l,i)=>assert.equal(voiceIndex['edu-home-'+i],l.home));
+assert.equal(texts.size,76);
+function words(s){return s.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim()}
+function matchesClips(c){
+  const keys=[c.audioKey].flat();keys.forEach(k=>assert(texts.has(k),k));
+  assert.equal(words(keys.map(k=>voiceIndex[k]).join(' ')),words(c.text??c.speech));
+}
+p.setMode('en-l1');lesson.onLevelEnter(0,l,left);matchesClips(prompts.at(-1));
+p.setMode('mix-l2');lesson.onLevelEnter(0,l,[4,2,1]);matchesClips(prompts.at(-1));
+lesson.onDig(0,1,3,5);matchesClips(prompts.at(-1));
+lesson.onLevelEnter(0,l,[]);for(let n=1;n<=3;n++){lesson.onDig(2,n,3,5);matchesClips(prompts.at(-1))}
+lesson.onUnload(2,3,5,9);assert.equal(prompts.at(-1).audioKey,undefined);
+for(const mode of ['en-l1','mix-l2']){
+  for(let i=0;i<100;i++){const q=createEduQuiz(mode,0,l,()=>{},random).question;if(q.lang==='en-US')matchesClips(q)}
+}
+for(const key of ['egg-','win-00','egg-2?','win-0x','egg--1','win-100','win-36']){
+  assert.equal(other.importData(bad(v=>v.quizRounds={[key]:0})).ok,false,key);
+}
+assert(other.importData(bad(v=>v.quizRounds={'egg-0':0,'win-35':1})).ok);
+// Make almost all distractors synonyms; shuffling indices alone would offer duplicate answers.
+const names=EDU_LEVELS.map(l=>l.home);
+try{
+  EDU_LEVELS.forEach((l,i)=>{l.home=['one','two','three'][Math.min(i,2)]});
+  const q=createEduQuiz('en-l1',0,l,()=>{},()=>.99).question;
+  assert.equal(q.kind,'building');assert.equal(new Set(q.choices.map(c=>c.label)).size,3);
+}finally{EDU_LEVELS.forEach((l,i)=>{l.home=names[i]})}
+`,ctx);
+console.log('Catalog and cues: 76 indexed clips match their words, duplicate labels and malformed quiz keys covered.');
+
+ctx.atob=atob;
+await vm.runInContext(`(async()=>{
+  const mixer=new GameAudio();mixer.unlock();
+  SOUND_DATA['edu-num-2']='Ag==';SOUND_DATA['edu-mat-1']='Aw==';SOUND_DATA['edu-bad']='AA==';
+  const ctx=mixer.ctx, sources=[];let decodes=0,starts=0;
+  ctx.decodeAudioData=async bytes=>{decodes++;if(!new Uint8Array(bytes)[0])throw Error('bad mp3');return {duration:.5}};
+  ctx.createBufferSource=()=>{
+    const s={connect(){},disconnect(){},stop(){this.stopped=true},start(at){this.at=at}};
+    sources.push(s);return s;
+  };
+  const flush=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
+  const spoken=queue.length;
+  const req={text:'two red clay',audioKey:['edu-num-2','edu-mat-1'],onStart(){starts++}};
+  const synth=window.speechSynthesis;window.speechSynthesis=null;
+  assert(mixer.speakText(req));await flush();assert.equal(starts,1);
+  assert.deepEqual(sources.map(s=>s.at),[1,1.5]);assert.equal(gain.at(-1),true);
+  sources.at(-1).onended();assert.equal(gain.at(-1),false);assert.equal(mixer.speech,null);
+  assert(!mixer.speakText(req));const stamp=mixer.lastAuto;advance(2000);
+  assert(mixer.speakText({...req,force:true}));await flush();assert.equal(decodes,2);assert.equal(mixer.lastAuto,stamp);
+  mixer.stopSpeech();assert(sources.at(-1).stopped);assert.equal(queue.length,spoken);
+  window.speechSynthesis=synth;
+  assert(mixer.speakText({text:'complete fallback',audioKey:['edu-num-2','edu-missing'],force:true}));
+  assert.equal(queue.at(-1).text,'complete fallback');queue.at(-1).onend();
+  const count=sources.length;
+  assert(mixer.speakText({text:'decode fallback',audioKey:['edu-num-2','edu-bad'],force:true}));
+  await flush();assert.equal(sources.length,count);assert.equal(queue.at(-1).text,'decode fallback');
+  queue.at(-1).onend();assert.equal(gain.at(-1),false);
+  let reject;mixer.buffer=()=>new Promise((_,r)=>{reject=r});
+  assert(mixer.speakText({text:'stale',audioKey:'edu-num-2',force:true}));
+  mixer.stopSpeech();reject(Error('late'));await flush();assert.equal(queue.at(-1).text,'decode fallback');
+  mixer.soundOn=false;assert(!mixer.speakText({...req,force:true}));
+})()`,ctx);
+console.log('Offline audio: cache, sequence timing, cooldown, cancellation, missing keys, failed decode and stale promises passed.');
+
+const gameSource=fs.readFileSync('game/game.js','utf8');
+const closeAt=gameSource.indexOf('function resumeFieldAfterDialog');
+const resumeCode=gameSource.slice(closeAt,gameSource.indexOf('new ResizeObserver',closeAt));
+assert(closeAt>=0);
+vm.runInContext(`
+const modal={open:true,addEventListener(name,fn){assert.equal(name,'close');this.closed=fn}};
+document.querySelector=()=>modal.open?modal:null;
+function cancelThanks(){} function update(){} function $(){return null}
+field.highlightMaterial(1);field.frame(240);assert(!field.pulseTimer);
+`+resumeCode+`
+modal.open=false;modal.closed();assert(field.raf);
+field.frame(360);assert.equal(delays.get(field.pulseTimer),60);
+field.highlightMaterial(null);
+`,ctx);
+console.log('Dialog: closing the game dialog restarts the paused canvas pulse.');
+
+execFileSync('python3',['-B','-c',String.raw`
+import json, runpy, tempfile
+from pathlib import Path
+rec = runpy.run_path('game/record_edu_voices.py')
+assert rec['catalog']() == json.loads(Path('game/edu/voice-keys.json').read_text())
+with tempfile.TemporaryDirectory() as t:
+    dest=Path(t)/'game'
+    import shutil
+    shutil.copytree('game',dest,ignore=shutil.ignore_patterns('preview','edu-*.mp3'))
+    pack=runpy.run_path(str(dest/'pack.py'))['pack']
+    (dest.parent/'ipad/Game').mkdir(parents=True)
+    (dest/'audio/edu-num-0.mp3').write_bytes(b'one clip')
+    pack()
+    def sounds():
+        html=(dest/'preview/index.html').read_text()
+        return json.JSONDecoder().raw_decode(html.split('const SOUND_DATA=',1)[1])[0]
+    assert 'edu-num-0' in sounds() and 'edu-num-1' not in sounds()
+    (dest/'edu/voice-keys.json').unlink()
+    pack()
+    assert 'edu-num-0' not in sounds()
+`]);
+console.log('Pack: partial voice sets and absent manifests both build successfully.');
+
+vm.runInContext(`
+{
+  // Reproduce a host tearing down the quiz markup before the asynchronous close event.
+  const box=()=>({children:[],style:{},classList:{add(){},contains(){return false}},
+    append(...items){this.children.push(...items)},setAttribute(){},replaceChildren(){}});
+  const parts=new Map(),root={isConnected:true,querySelector(key){
+    if(!parts.has(key))parts.set(key,box());return parts.get(key)
+  }};
+  const dlg={open:false,addEventListener(event,fn){this[event+'Listener']=fn},querySelector(){return root}};
+  const testAudio={speakText(req){this.last=req;return true},stops:0,stopSpeech(){this.stops++}};
+  const snapshot=JSON.parse(raw);snapshot.mode='en-l1';
+  window.localStorage={getItem:()=>JSON.stringify(snapshot),setItem(){}};
+  document.getElementById=id=>id==='dlg'?dlg:entry;
+  document.createElement=box;globalThis.ART={};
+  const controller=mountEdu({audio:testAudio,getLevel:()=>[],openDialog(){dlg.open=true},closeDialog(){},notify(){},highlight(){}});
+  assert(controller.challenge('egg',16,0,LEVELS[16],()=>{}));assert(testAudio.last.audioKey);
+  assert.equal(root.querySelector('.edu-answers').children.length,3);
+  root.isConnected=false;dlg.querySelector=()=>{throw Error('quiz DOM already removed')};dlg.open=false;
+  dlg.closeListener();dlg.closeListener();assert.equal(testAudio.stops,1);
+}
+`,ctx);
+console.log('Quiz: the close event stops the active voice exactly once after markup removal.');
